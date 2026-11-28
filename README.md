@@ -5,14 +5,19 @@ Lightweight Raspberry Pi health-check monitor powered by Node.js, Google Sheets,
 Alternative to betterstack.com
 
 ## Features
+
 - **Google Sheets Configuration**: Reads `Services`, `FeatureFlags`, `BCC`, and HTML email templates from one Google Spreadsheet.
 - **Per-Service Schedules**: Each service runs on its own `intervalMinutes` loop.
 - **Contract Validation**: Checks HTTP status codes and partial-match JSON contracts using `axios`.
-- **Smart Email Alerts (`googleapis`)**:
+- **Smart Email Alerts (`googleapis`):**
   - Sends **Service Down** emails on `UP -> DOWN` transitions.
   - Sends **Service Restored** emails on `DOWN -> UP` transitions with Time of Death, Time of Revival, and Downtime Duration.
   - Supports `ENABLE_BCC` and `IS_TESTING` flags, with automatic `To`/`Bcc` deduplication.
 - **Incident Analytics**: Records `UP -> DOWN` and `DOWN -> UP` incidents in an `Incidents` sheet.
+- **Admin Auth Feature Flags**: `ENABLE_ADMIN_AUTH` toggles the admin UI; `ADMIN_PASSWORD_HASH` stores the hashed admin password; `ADMIN_INITIAL_PASSWORD` is cleared after first use.
+- **JWT Configuration**: `JWT_SECRET` is required for signing JWTs used by the admin UI.
+- **Health Endpoint**: `GET /status` provides system health JSON.
+- **Dev Script**: `npm run dev` starts the server with nodemon for hot‑reloading.
 
 ## Setup
 
@@ -39,7 +44,6 @@ Alternative to betterstack.com
      ```bash
      npm run auth
      ```
-   - Open the printed URL in your browser, sign in with your `GMAIL_SENDER` account, and approve access.
    - The script will automatically catch the callback and save `GOOGLE_REFRESH_TOKEN` to `.env`.
 
 ### 2. Google Spreadsheet Setup

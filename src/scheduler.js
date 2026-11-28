@@ -3,7 +3,7 @@ const { validateResponse } = require('./validator');
 const { renderTemplate } = require('./template');
 const { sendEmail } = require('./mailer');
 const { recordIncidentDown, recordIncidentUp } = require('./sheetsIncidents');
-const { fetchAllStatuses, updateServiceStatus } = require('./sheetsStatus');
+const { updateServiceStatus } = require('./sheetsStatus');
 const logger = require('./logger');
 
 function formatDuration(ms) {
@@ -26,23 +26,6 @@ class MonitorScheduler {
   async updateConfig(newConfig) {
     this.config = newConfig;
 
-    if (!this.initialized) {
-      this.initialized = true;
-      if (newConfig.featureFlags.restoreStateFromStatus) {
-        const savedStatuses = await fetchAllStatuses();
-        for (const [id, info] of savedStatuses.entries()) {
-          if (info.status === 'DOWN') {
-            this.states.set(id, {
-              status: 'DOWN',
-              downSince: info.lastCheckedEpoch ? new Date(info.lastCheckedEpoch * 1000) : new Date(),
-              incidentId: null,
-            });
-          } else {
-            this.states.set(id, { status: 'UP', downSince: null, incidentId: null });
-          }
-        }
-      }
-    }
 
     const activeIds = new Set(
       newConfig.services.filter((s) => s.isActive).map((s) => s.id)
