@@ -36,6 +36,7 @@ async function fetchAllStatuses() {
     logger.warn('SheetsStatus', 'Failed to fetch STATUS tab (starting fresh)', {
       error: err.message,
     });
+    throw err;
   }
 
   return statusMap;

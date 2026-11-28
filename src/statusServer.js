@@ -225,11 +225,13 @@ function startStatusServer(scheduler) {
         }
 
         if (!valid) {
+          logger.warn('Admin', 'Failed login attempt', { ip: req.socket.remoteAddress });
           res.writeHead(401, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Invalid password' }));
           return;
         }
 
+        logger.info('Admin', 'Successful login', { ip: req.socket.remoteAddress, mustResetPassword });
         const token = signJwt({ role: 'admin' });
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, token, mustResetPassword }));
@@ -244,6 +246,7 @@ function startStatusServer(scheduler) {
           try {
             verifyJwt(token);
           } catch (err) {
+            logger.warn('Admin', 'Unauthorized request blocked', { path: urlPath, method: req.method, ip: req.socket.remoteAddress, error: err.message });
             res.writeHead(401, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'Unauthorized: ' + err.message }));
             return;
@@ -267,26 +270,35 @@ function startStatusServer(scheduler) {
             Boolean(scheduler.config.featureFlags?.adminPasswordHash)
           );
           removeInitialPasswordFromEnv();
+          logger.info('Admin', 'Password reset completed');
         } else if (urlPath === '/api/admin/services' && req.method === 'POST') {
           await upsertService(body, false);
+          logger.info('Admin', 'Service created', { serviceId: body.id || body.displayName });
         } else if (urlPath.startsWith('/api/admin/services/') && req.method === 'PUT') {
           const id = decodeURIComponent(urlPath.slice('/api/admin/services/'.length));
           await upsertService({ ...body, id }, true);
+          logger.info('Admin', 'Service updated', { serviceId: id });
         } else if (urlPath.startsWith('/api/admin/services/') && req.method === 'DELETE') {
           const id = decodeURIComponent(urlPath.slice('/api/admin/services/'.length));
           await deleteService(id);
+          logger.info('Admin', 'Service deleted', { serviceId: id });
         } else if (urlPath === '/api/admin/bcc' && req.method === 'POST') {
           await addBccEmails(body.emails || []);
+          logger.info('Admin', 'BCC emails added', { count: (body.emails || []).length });
         } else if (urlPath === '/api/admin/bcc' && req.method === 'DELETE') {
           await deleteBccEmail(body.email);
+          logger.info('Admin', 'BCC email deleted', { email: body.email });
         } else if (urlPath === '/api/admin/flags' && req.method === 'POST') {
           await upsertFeatureFlag(body, false);
+          logger.info('Admin', 'Feature flag created', { key: body.key });
         } else if (urlPath.startsWith('/api/admin/flags/') && req.method === 'PUT') {
           const key = decodeURIComponent(urlPath.slice('/api/admin/flags/'.length));
           await upsertFeatureFlag({ ...body, key }, true);
+          logger.info('Admin', 'Feature flag updated', { key });
         } else if (urlPath.startsWith('/api/admin/flags/') && req.method === 'DELETE') {
           const key = decodeURIComponent(urlPath.slice('/api/admin/flags/'.length));
           await deleteFeatureFlag(key);
+          logger.info('Admin', 'Feature flag deleted', { key });
         } else {
           res.writeHead(404, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Not found' }));
