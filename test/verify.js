@@ -4,6 +4,7 @@ const { checkEndpoint } = require('../src/checker');
 const { validateResponse } = require('../src/validator');
 const { renderTemplate } = require('../src/template');
 const { resolveRecipients, buildRawMimeMessage } = require('../src/mailer');
+const { hashPassword, verifyPassword, signJwt, verifyJwt } = require('../src/adminAuth');
 
 async function runTests() {
   console.log('Running kanshi verification tests...');
@@ -122,6 +123,15 @@ async function runTests() {
   } finally {
     server.close();
   }
+
+  // 6. Test adminAuth (password hashing & JWT)
+  process.env.JWT_SECRET = 'test-secret-key';
+  const hashed = hashPassword('my-secret-pass');
+  assert.strictEqual(verifyPassword('my-secret-pass', hashed), true);
+  assert.strictEqual(verifyPassword('wrong-pass', hashed), false);
+  const jwt = signJwt({ role: 'admin' }, 60);
+  const decoded = verifyJwt(jwt);
+  assert.strictEqual(decoded.role, 'admin');
 
   console.log('All verification tests passed!');
 }
