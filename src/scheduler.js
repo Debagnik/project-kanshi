@@ -20,10 +20,12 @@ class MonitorScheduler {
     this.states = new Map(); // serviceId -> { status: 'UP'|'DOWN', downSince: Date|null, incidentId: string|null }
     this.config = { services: [], featureFlags: {}, bccList: [] };
     this.stopped = false;
+    this.initialized = false;
   }
 
   async updateConfig(newConfig) {
     this.config = newConfig;
+
 
     const activeIds = new Set(
       newConfig.services.filter((s) => s.isActive).map((s) => s.id)

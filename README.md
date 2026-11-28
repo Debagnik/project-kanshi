@@ -50,7 +50,7 @@ Create a Google Spreadsheet with 5 tabs:
    - `expectedResponse`: Supports JSON (with `"*"` wildcards and `"regex:<pattern>"`), plain text (e.g. `Healthy`), or `regex:...`.
    - `description`: Explains what part of the service is impacted when down (used in `{{description}}`).
    - `isActive`: `true` / `false` (defaults to `true`; `false` pauses monitoring and marks the service `INACTIVE` in `STATUS`).
-2. **`FeatureFlags`**: Headers: `key`, `value`, `comment` (keys: `ENABLE_BCC`, `IS_TESTING`, `ENABLE_WARNING_EMAIL`, `REPLY_TO`, `ALERT_DOWN_TEMPLATE`, `ALERT_RESTORED_TEMPLATE`, `ALERT_WARNING_TEMPLATE`)
+2. **`FeatureFlags`**: Headers: `key`, `value`, `comment` (keys: `ENABLE_BCC`, `IS_TESTING`, `ENABLE_WARNING_EMAIL`, `RESTORE_STATE_FROM_STATUS`, `REPLY_TO`, `ALERT_DOWN_TEMPLATE`, `ALERT_RESTORED_TEMPLATE`, `ALERT_WARNING_TEMPLATE`)
 3. **`BCC`**: Header: `email`
 4. **`Incidents`**: Headers: `incidentId`, `serviceId`, `displayName`, `downAt`, `upAt`, `durationMinutes`, `reason`
 5. **`STATUS`**: Headers: `id`, `status`, `lastChecked` (automatically updated with `UP`, `DEGRADED`, `DOWN`, or `INACTIVE` and Unix epoch timestamp)
