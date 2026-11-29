@@ -137,7 +137,7 @@ async function fetchConfigFromSheets() {
     hasRestoredTemplate: Boolean(featureFlags.alertRestoredTemplate),
   });
 
-  return { services, featureFlags, bccList };
+  return { services, featureFlags, rawFlags: flagsMap, bccList };
 }
 
 module.exports = { fetchConfigFromSheets };

@@ -1,0 +1,3 @@
+[submodule "src/seerr"]
+	path = src/seerr
+	url = git@github.com:Debagnik/project-kanshi-seerr.git

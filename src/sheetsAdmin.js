@@ -41,6 +41,10 @@ async function deleteRowByIndex(sheets, spreadsheetId, sheetTitle, rowIndexZeroB
   });
 }
 
+function isSecretFlagKey(key) {
+  return key === 'ADMIN_PASSWORD_HASH' || key.endsWith('_SECRET') || key.endsWith('_API_KEY');
+}
+
 function inferFlagType(value) {
   const v = String(value ?? '').trim().toLowerCase();
   if (v === 'true' || v === 'false') return 'boolean';
@@ -91,7 +95,7 @@ async function fetchAdminData() {
   const featureFlags = flagRows.slice(1).filter((r) => r[0]).map((row) => {
     const key = String(row[0] || '').trim();
     const rawValue = row[1] !== undefined ? String(row[1]) : '';
-    const value = key === 'ADMIN_PASSWORD_HASH' && rawValue ? '********' : rawValue;
+    const value = isSecretFlagKey(key) && rawValue ? '********' : rawValue;
     const comment = row[2] !== undefined ? String(row[2]) : '';
     const explicitType = row[3] ? String(row[3]).trim().toLowerCase() : '';
     const type = ['boolean', 'number', 'string'].includes(explicitType)
@@ -215,8 +219,15 @@ async function upsertFeatureFlag(flag, isEdit) {
   const rows = res.data.values || [];
   const idx = rows.findIndex((r, i) => i > 0 && r[0] === flag.key);
 
-  const valueToSave =
-    flag.key === 'ADMIN_PASSWORD_HASH' ? hashPassword(flag.value) : String(flag.value ?? '');
+  const existingRawValue = idx !== -1 && rows[idx][1] !== undefined ? String(rows[idx][1]) : '';
+  let valueToSave;
+  if (flag.key === 'ADMIN_PASSWORD_HASH') {
+    valueToSave = flag.value === '********' && isEdit ? existingRawValue : hashPassword(flag.value);
+  } else if (isSecretFlagKey(flag.key) && isEdit && flag.value === '********') {
+    valueToSave = existingRawValue;
+  } else {
+    valueToSave = String(flag.value ?? '');
+  }
   const rowValues = [flag.key, valueToSave, flag.comment || '', flag.type || 'string'];
 
   if (isEdit && idx !== -1) {
@@ -253,6 +264,70 @@ async function deleteFeatureFlag(key) {
   logger.info('SheetsAdmin', `Deleted feature flag "${key}"`);
 }
 
+async function batchUpsertFeatureFlags(flags) {
+  if (!Array.isArray(flags) || flags.length === 0) return;
+  const sheets = getSheetsClient();
+  const spreadsheetId = getSpreadsheetId();
+  const res = await sheets.spreadsheets.values.get({ spreadsheetId, range: 'FeatureFlags!A:D' });
+  const rows = res.data.values || [];
+
+  const updateData = [];
+  const appendRows = [];
+
+  for (const flag of flags) {
+    const idx = rows.findIndex((r, i) => i > 0 && r[0] === flag.key);
+    const existingRawValue = idx !== -1 && rows[idx][1] !== undefined ? String(rows[idx][1]) : '';
+    let valueToSave;
+    if (flag.key === 'ADMIN_PASSWORD_HASH') {
+      valueToSave = flag.value === '********' && idx !== -1 ? existingRawValue : hashPassword(flag.value);
+    } else if (isSecretFlagKey(flag.key) && idx !== -1 && flag.value === '********') {
+      valueToSave = existingRawValue;
+    } else {
+      valueToSave = String(flag.value ?? '');
+    }
+
+    const existingComment = idx !== -1 && rows[idx][2] !== undefined ? String(rows[idx][2]) : '';
+    const existingType = idx !== -1 && rows[idx][3] !== undefined ? String(rows[idx][3]) : 'string';
+    const rowValues = [
+      flag.key,
+      valueToSave,
+      flag.comment !== undefined ? flag.comment : existingComment,
+      flag.type || existingType || 'string',
+    ];
+
+    if (idx !== -1) {
+      const rowNum = idx + 1;
+      updateData.push({
+        range: `FeatureFlags!A${rowNum}:D${rowNum}`,
+        values: [rowValues],
+      });
+    } else {
+      appendRows.push(rowValues);
+    }
+  }
+
+  if (updateData.length > 0) {
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        valueInputOption: 'USER_ENTERED',
+        data: updateData,
+      },
+    });
+  }
+
+  if (appendRows.length > 0) {
+    await sheets.spreadsheets.values.append({
+      spreadsheetId,
+      range: 'FeatureFlags!A:D',
+      valueInputOption: 'USER_ENTERED',
+      requestBody: { values: appendRows },
+    });
+  }
+
+  logger.info('SheetsAdmin', `Batch upserted ${flags.length} feature flag(s)`);
+}
+
 module.exports = {
   fetchAdminData,
   upsertService,
@@ -260,5 +335,6 @@ module.exports = {
   addBccEmails,
   deleteBccEmail,
   upsertFeatureFlag,
+  batchUpsertFeatureFlags,
   deleteFeatureFlag,
 };

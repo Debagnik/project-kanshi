@@ -19,6 +19,16 @@ const {
 } = require('./adminAuth');
 const logger = require('./logger');
 
+let seerrModule = null;
+try {
+  seerrModule = require('./seerr');
+} catch (err) {
+  if (err.code !== 'MODULE_NOT_FOUND' || !err.message.includes('./seerr')) {
+    throw err;
+  }
+  logger.warn('StatusServer', 'Optional Seerr module not found; Seerr routes disabled');
+}
+
 function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
@@ -194,6 +204,17 @@ function startStatusServer(scheduler) {
         return;
       }
 
+      if (req.method === 'POST' && urlPath === '/webhooks/seerr') {
+        if (!seerrModule) {
+          logger.warn('StatusServer', 'Received /webhooks/seerr request while Seerr module is disabled/missing');
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Seerr module not installed' }));
+          return;
+        }
+        await seerrModule.handleWebhook(req, res, scheduler);
+        return;
+      }
+
       if (req.method === 'GET' && urlPath === '/admin') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(renderAdminPage());
@@ -203,8 +224,9 @@ function startStatusServer(scheduler) {
       if (req.method === 'GET' && urlPath === '/api/admin/data') {
         const data = await fetchAdminData();
         const enableAdminAuth = Boolean(scheduler.config.featureFlags?.enableAdminAuth);
+        const seerr = seerrModule ? seerrModule.getAdminStatus(scheduler.config) : { available: false };
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ...data, enableAdminAuth }));
+        res.end(JSON.stringify({ ...data, enableAdminAuth, seerr }));
         return;
       }
 
@@ -254,6 +276,10 @@ function startStatusServer(scheduler) {
         }
 
         const body = ['POST', 'PUT', 'DELETE'].includes(req.method) ? await readJsonBody(req) : {};
+        if (seerrModule && urlPath.startsWith('/api/admin/seerr/')) {
+          const handled = await seerrModule.handleAdminRoute({ req, res, urlPath, body, scheduler });
+          if (handled) return;
+        }
         if (urlPath === '/api/admin/reset-password' && req.method === 'POST') {
           if (!body.newPassword) {
             res.writeHead(400, { 'Content-Type': 'application/json' });

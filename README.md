@@ -17,6 +17,7 @@ Alternative to betterstack.com
 - **Admin Auth Feature Flags**: `ENABLE_ADMIN_AUTH` toggles the admin UI; `ADMIN_PASSWORD_HASH` stores the hashed admin password; `ADMIN_INITIAL_PASSWORD` is cleared after first use.
 - **JWT Configuration**: `JWT_SECRET` is required for signing JWTs used by the admin UI.
 - **Health Endpoint**: `GET /status` provides system health JSON.
+- **Optional Seerr Notifications (Submodule)**: Supports an opt-in Seerr webhook module (`src/seerr`) for movie/TV/anime request emails; disabled/absent by default on a standard clone.
 - **Dev Script**: `npm run dev` starts the server with nodemon for hot‑reloading.
 
 ## Setup
@@ -71,6 +72,17 @@ Copy the Spreadsheet ID from the URL (`https://docs.google.com/spreadsheets/d/<S
    ```bash
    npm start
    ```
+
+## Optional Module: Seerr Email Notifications
+
+The Seerr webhook notification integration lives in a separate submodule ([project-kanshi-seerr](https://github.com/Debagnik/project-kanshi-seerr)) and is **not** downloaded by a standard `git clone`. Kanshi runs normally without it (`POST /webhooks/seerr` returns `404` and the Seerr panel stays hidden in `/admin`).
+
+To install the Seerr module:
+```bash
+git submodule update --init src/seerr
+```
+
+See [src/seerr/README.md](src/seerr/README.md) after initializing the submodule for webhook and Feature Flag setup.
 
 ## Raspberry Pi `systemd` Service
 Create `/etc/systemd/system/kanshi.service`:
