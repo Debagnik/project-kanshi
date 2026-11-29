@@ -41,7 +41,7 @@ async function fetchConfigFromSheets() {
 
   const response = await sheets.spreadsheets.values.batchGet({
     spreadsheetId,
-    ranges: ['Services!A:Z', 'FeatureFlags!A:C', 'BCC!A:A'],
+    ranges: ['Services!A:Z', 'FeatureFlags!A:Z', 'BCC!A:A'],
   });
 
   const valueRanges = response.data.valueRanges || [];

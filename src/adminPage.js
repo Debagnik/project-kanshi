@@ -66,18 +66,9 @@ function renderAdminPage() {
     .slider::before { position: absolute; content: ""; height: 18px; width: 18px; left: 2px; bottom: 2px; background: #fff; transition: .2s; border-radius: 50%; }
     .switch input:checked + .slider { background: #da532c; border-color: #da532c; }
     .switch input:checked + .slider::before { transform: translateX(20px); }
-    .seerr-panel { background: #0a0a0a; border: 1px solid #262626; border-radius: 10px; padding: 18px; margin-bottom: 18px; }
-    .seerr-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-    .seerr-banner { background: #450a0a; border: 1px solid #dc2626; color: #fecaca; border-radius: 8px; padding: 12px 14px; font-size: 13px; margin-bottom: 14px; }
-    .seerr-group { border-top: 1px solid #262626; padding-top: 14px; margin-top: 14px; }
-    .seerr-group-title { font-size: 13px; font-weight: 700; color: #da532c; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; }
-    .seerr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
-    .toggle-row { display: flex; justify-content: space-between; align-items: center; background: #18181b; border: 1px solid #262626; border-radius: 8px; padding: 10px 12px; gap: 10px; }
-    .toggle-label { font-size: 12px; font-weight: 600; color: #e5e7eb; }
-    .tpl-card { background: #18181b; border: 1px solid #262626; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
-    .tpl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-    .chip { background: #111111; border: 1px solid #3f3f46; color: #d1d5db; font-size: 11px; padding: 3px 8px; border-radius: 999px; cursor: pointer; font-family: monospace; }
-    .chip:hover { border-color: #da532c; color: #fff; }
+    .seerr-subsection { border-top: 1px solid #262626; margin-top: 20px; padding-top: 18px; }
+    .seerr-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .seerr-banner { background: #450a0a; border: 1px solid #dc2626; color: #fecaca; border-radius: 8px; padding: 12px 14px; font-size: 13px; margin-bottom: 12px; }
   </style>
 </head>
 <body>
@@ -139,8 +130,8 @@ function renderAdminPage() {
         <h2 class="section-title">Feature Flags</h2>
         <button class="btn" onclick="openFlagModal()">+ Add Flag</button>
       </div>
-      <div id="seerrSection" class="seerr-panel" style="display:none;"></div>
       <div id="flagsList" class="list">Loading...</div>
+      <div id="seerrSection" class="seerr-subsection" style="display:none;"></div>
     </div>
   </div>
 
@@ -469,30 +460,45 @@ function renderAdminPage() {
       await loadData();
     }
 
-    function renderFlags() {
-      const el = document.getElementById('flagsList');
-      const seerrActive = Boolean(adminData.seerr && adminData.seerr.available);
-      const visibleFlags = seerrActive
-        ? adminData.featureFlags.filter(f => !f.key.startsWith('SEERR_'))
-        : adminData.featureFlags;
-      if (!visibleFlags.length) { el.innerHTML = '<div class="item">No feature flags configured.</div>'; return; }
-      el.innerHTML = visibleFlags.map(f => \`
+    function renderFlagItem(f) {
+      const boolSwitch = f.type === 'boolean'
+        ? \`<label class="switch" title="Toggle flag">
+            <input type="checkbox" \${String(f.value).toLowerCase() === 'true' ? 'checked' : ''} onchange='toggleBooleanFlag(\${JSON.stringify(f.key)}, this.checked)' />
+            <span class="slider"></span>
+          </label>\`
+        : '';
+      return \`
         <div class="item">
           <div>
             <div><strong>\${esc(f.key)}</strong> <span class="badge badge-type">\${esc(f.type)}</span></div>
             <div class="item-meta">Value: \${esc(f.value.length > 80 ? f.value.slice(0, 80) + '...' : f.value)} \${f.comment ? '• ' + esc(f.comment) : ''}</div>
           </div>
-          <div class="actions">
+          <div class="actions" style="align-items:center;">
+            \${boolSwitch}
             <button class="btn btn-ghost btn-sm" onclick='openFlagModal(\${JSON.stringify(f.key)})'>Edit</button>
             \${f.key === 'ADMIN_PASSWORD_HASH' ? '' : \`<button class="btn btn-danger btn-sm" onclick='deleteFlag(\${JSON.stringify(f.key)})'>Delete</button>\`}
           </div>
-        </div>\`).join('');
+        </div>\`;
     }
 
-    function getFlagMap() {
-      const map = {};
-      for (const f of adminData.featureFlags || []) map[f.key] = f.value;
-      return map;
+    async function toggleBooleanFlag(key, checked) {
+      const f = (adminData.featureFlags || []).find(x => x.key === key);
+      if (!f) return;
+      const res = await apiFetch('/api/admin/flags/' + encodeURIComponent(key), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...f, value: String(checked) }),
+      });
+      if (!res.ok) { showToast('Failed to update flag'); await loadData(); return; }
+      showToast(\`\${key} \${checked ? 'enabled' : 'disabled'}\`);
+      await loadData();
+    }
+
+    function renderFlags() {
+      const el = document.getElementById('flagsList');
+      const visibleFlags = (adminData.featureFlags || []).filter(f => !f.key.startsWith('SEERR_'));
+      if (!visibleFlags.length) { el.innerHTML = '<div class="item">No feature flags configured.</div>'; return; }
+      el.innerHTML = visibleFlags.map(renderFlagItem).join('');
     }
 
     function renderSeerrSection() {
@@ -504,97 +510,30 @@ function renderAdminPage() {
         return;
       }
       panel.style.display = 'block';
-      const fMap = getFlagMap();
-      const schema = seerr.schema || { toggleKeys: [], connectionKeys: [], templateKeys: [], defaults: {}, placeholders: [] };
 
-      const toggleLabels = {
-        SEERR_NOTIFICATIONS_ENABLED: 'Master Gate: Enable Seerr Notifications',
-        SEERR_EMAIL_ADMIN_REQUEST_MADE: 'Admin: Request Made',
-        SEERR_EMAIL_REQUESTER_REQUEST_MADE: 'Requester: Request Made',
-        SEERR_EMAIL_ADMIN_REQUEST_APPROVED: 'Admin: Request Approved / Declined',
-        SEERR_EMAIL_REQUESTER_REQUEST_APPROVED: 'Requester: Request Approved / Declined',
-        SEERR_EMAIL_ADMIN_REQUEST_FULFILLED: 'Admin: Request Fulfilled',
-        SEERR_EMAIL_REQUESTER_REQUEST_FULFILLED: 'Requester: Request Fulfilled',
-      };
-
-      const connMeta = [
-        { key: 'SEERR_BASE_URL', label: 'Seerr Base URL (Internal LAN)', secret: false, placeholder: 'http://192.168.2.8:5055' },
-        { key: 'SEERR_PUBLIC_URL', label: 'Seerr Public URL (Email Links)', secret: false, placeholder: 'https://requests.debagnik.in' },
-        { key: 'SEERR_API_KEY', label: 'Seerr API Key', secret: true, placeholder: 'Enter API Key' },
-        { key: 'SEERR_WEBHOOK_SECRET', label: 'Seerr Webhook Secret', secret: true, placeholder: 'Enter Webhook Secret' },
-        { key: 'SEERR_JELLYFIN_PUBLIC_URL', label: 'Jellyfin Public URL (Fallback)', secret: false, placeholder: 'https://jellyfin.debagnik.in' },
-      ];
-
-      const templatePairs = [
-        { label: 'Request Made — Admin', subjectKey: 'SEERR_SUBJECT_ADMIN_REQUEST_MADE', bodyKey: 'SEERR_TEMPLATE_ADMIN_REQUEST_MADE' },
-        { label: 'Request Made — Requester', subjectKey: 'SEERR_SUBJECT_REQUESTER_REQUEST_MADE', bodyKey: 'SEERR_TEMPLATE_REQUESTER_REQUEST_MADE' },
-        { label: 'Request Approved / Declined — Admin', subjectKey: 'SEERR_SUBJECT_ADMIN_REQUEST_APPROVED', bodyKey: 'SEERR_TEMPLATE_ADMIN_REQUEST_APPROVED' },
-        { label: 'Request Approved / Declined — Requester', subjectKey: 'SEERR_SUBJECT_REQUESTER_REQUEST_APPROVED', bodyKey: 'SEERR_TEMPLATE_REQUESTER_REQUEST_APPROVED' },
-        { label: 'Request Fulfilled — Admin', subjectKey: 'SEERR_SUBJECT_ADMIN_REQUEST_FULFILLED', bodyKey: 'SEERR_TEMPLATE_ADMIN_REQUEST_FULFILLED' },
-        { label: 'Request Fulfilled — Requester', subjectKey: 'SEERR_SUBJECT_REQUESTER_REQUEST_FULFILLED', bodyKey: 'SEERR_TEMPLATE_REQUESTER_REQUEST_FULFILLED' },
-      ];
-
+      const seerrFlags = (adminData.featureFlags || []).filter(f =>
+        seerr.enabled ? f.key.startsWith('SEERR_') : f.key === 'SEERR_NOTIFICATIONS_ENABLED'
+      );
       const bannerHtml = seerr.enabled && !seerr.valid
         ? \`<div class="seerr-banner"><strong>Configuration Incomplete:</strong> Missing keys: \${esc((seerr.missingKeys || []).join(', ') || 'None')} | Empty values: \${esc((seerr.emptyKeys || []).join(', ') || 'None')}</div>\`
         : '';
 
-      const allToggleKeys = [schema.masterKey, ...(schema.toggleKeys || [])];
-      const togglesHtml = allToggleKeys.map(k => {
-        const defaultBool = k === schema.masterKey ? false : true;
-        const checked = fMap[k] !== undefined ? String(fMap[k]).toLowerCase() === 'true' : defaultBool;
-        return \`<div class="toggle-row">
-          <span class="toggle-label">\${esc(toggleLabels[k] || k)}</span>
-          <label class="switch">
-            <input type="checkbox" id="seerr_\${k}" \${checked ? 'checked' : ''} />
-            <span class="slider"></span>
-          </label>
-        </div>\`;
-      }).join('');
-
-      const connsHtml = connMeta.map(c => \`<div class="field">
-        <label>\${esc(c.label)}</label>
-        <input type="\${c.secret ? 'password' : 'text'}" id="seerr_\${c.key}" value="\${esc(fMap[c.key] || '')}" placeholder="\${esc(c.placeholder)}" autocomplete="off" />
-      </div>\`).join('');
-
-      const chipsHtml = (schema.placeholders || []).map(p =>
-        \`<button type="button" class="chip" onclick='navigator.clipboard?.writeText(\${JSON.stringify(p)}); showToast("Copied " + \${JSON.stringify(p)})'>\${esc(p)}</button>\`
-      ).join('');
-
-      const templatesHtml = templatePairs.map(pair => {
-        const subVal = fMap[pair.subjectKey] !== undefined ? fMap[pair.subjectKey] : (schema.defaults[pair.subjectKey] || '');
-        const bodyVal = fMap[pair.bodyKey] !== undefined ? fMap[pair.bodyKey] : (schema.defaults[pair.bodyKey] || '');
-        return \`<div class="tpl-card">
-          <div style="font-size:13px;font-weight:700;margin-bottom:8px;">\${esc(pair.label)}</div>
-          <div class="field"><label>Subject</label><input type="text" id="seerr_\${pair.subjectKey}" value="\${esc(subVal)}" /></div>
-          <div class="field" style="margin-bottom:0;"><label>HTML Body</label><textarea id="seerr_\${pair.bodyKey}" rows="4">\${esc(bodyVal)}</textarea></div>
-        </div>\`;
-      }).join('');
+      const listHtml = seerrFlags.length
+        ? seerrFlags.map(renderFlagItem).join('')
+        : '<div class="item">No Seerr feature flags configured yet. Click "Seed Missing Flags" to add them.</div>';
 
       panel.innerHTML = \`
         <div class="seerr-head">
           <div>
-            <strong style="font-size:15px;">Seerr Notifications</strong>
+            <strong style="font-size:15px;">Seerr Feature Flags</strong>
             <span class="badge \${seerr.enabled ? 'badge-on' : 'badge-off'}" style="margin-left:8px;">\${seerr.enabled ? 'Enabled' : 'Disabled'}</span>
           </div>
           <div class="actions">
             <button type="button" class="btn btn-ghost btn-sm" onclick="seedSeerrFlags()">Seed Missing Flags</button>
-            <button type="button" class="btn btn-sm" onclick="saveSeerrConfig()">Save Seerr Config</button>
           </div>
         </div>
         \${bannerHtml}
-        <div class="seerr-group" style="border-top:none; padding-top:0; margin-top:0;">
-          <div class="seerr-group-title">Master &amp; Per-Event Toggles</div>
-          <div class="seerr-grid">\${togglesHtml}</div>
-        </div>
-        <div class="seerr-group">
-          <div class="seerr-group-title">Connection &amp; URLs</div>
-          <div class="seerr-grid">\${connsHtml}</div>
-        </div>
-        <div class="seerr-group">
-          <div class="seerr-group-title">Email Templates (Click Placeholder to Copy)</div>
-          <div class="tpl-chips">\${chipsHtml}</div>
-          \${templatesHtml}
-        </div>\`;
+        <div class="list">\${listHtml}</div>\`;
     }
 
     async function seedSeerrFlags() {
@@ -602,29 +541,6 @@ function renderAdminPage() {
       if (!res.ok) { const err = await res.json(); alert(err.error || 'Failed to seed flags'); return; }
       const d = await res.json();
       showToast(d.addedKeys?.length ? \`Seeded \${d.addedKeys.length} flag(s)!\` : 'All Seerr flags already exist');
-      await loadData();
-    }
-
-    async function saveSeerrConfig() {
-      const schema = adminData.seerr?.schema;
-      if (!schema) return;
-      const flags = [];
-      const toggleKeys = [schema.masterKey, ...(schema.toggleKeys || [])];
-      for (const key of toggleKeys) {
-        const el = document.getElementById('seerr_' + key);
-        if (el) flags.push({ key, value: String(el.checked), type: 'boolean' });
-      }
-      for (const key of [...(schema.connectionKeys || []), ...(schema.templateKeys || [])]) {
-        const el = document.getElementById('seerr_' + key);
-        if (el) flags.push({ key, value: el.value, type: 'string' });
-      }
-      const res = await apiFetch('/api/admin/seerr/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ flags }),
-      });
-      if (!res.ok) { const err = await res.json(); alert(err.error || 'Failed to save Seerr config'); return; }
-      showToast('Seerr configuration saved!');
       await loadData();
     }
 
