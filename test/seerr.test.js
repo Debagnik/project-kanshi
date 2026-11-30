@@ -158,7 +158,7 @@ async function runSeerrTests() {
           originalLanguage: 'en',
           originCountry: ['US'],
           genres: [{ id: 28, name: 'Action' }],
-          mediaInfo: { mediaUrl: 'https://jellyfin.debagnik.in/web/#/details?id=custom-777' },
+          mediaInfo: { mediaUrl: 'http://192.168.2.8:8096/web/#/details?id=custom-777' },
         })
       );
       return;
