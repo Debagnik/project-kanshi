@@ -66,6 +66,9 @@ function renderAdminPage() {
     .slider::before { position: absolute; content: ""; height: 18px; width: 18px; left: 2px; bottom: 2px; background: #fff; transition: .2s; border-radius: 50%; }
     .switch input:checked + .slider { background: #da532c; border-color: #da532c; }
     .switch input:checked + .slider::before { transform: translateX(20px); }
+    .seerr-subsection { border-top: 1px solid #262626; margin-top: 20px; padding-top: 18px; }
+    .seerr-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .seerr-banner { background: #450a0a; border: 1px solid #dc2626; color: #fecaca; border-radius: 8px; padding: 12px 14px; font-size: 13px; margin-bottom: 12px; }
   </style>
 </head>
 <body>
@@ -128,6 +131,7 @@ function renderAdminPage() {
         <button class="btn" onclick="openFlagModal()">+ Add Flag</button>
       </div>
       <div id="flagsList" class="list">Loading...</div>
+      <div id="seerrSection" class="seerr-subsection" style="display:none;"></div>
     </div>
   </div>
 
@@ -310,6 +314,7 @@ function renderAdminPage() {
       }
       renderServices();
       renderBcc();
+      renderSeerrSection();
       renderFlags();
       populateGraphServices();
       renderGraph();
@@ -455,20 +460,88 @@ function renderAdminPage() {
       await loadData();
     }
 
-    function renderFlags() {
-      const el = document.getElementById('flagsList');
-      if (!adminData.featureFlags.length) { el.innerHTML = '<div class="item">No feature flags configured.</div>'; return; }
-      el.innerHTML = adminData.featureFlags.map(f => \`
+    function renderFlagItem(f) {
+      const boolSwitch = f.type === 'boolean'
+        ? \`<label class="switch" title="Toggle flag">
+            <input type="checkbox" \${String(f.value).toLowerCase() === 'true' ? 'checked' : ''} onchange='toggleBooleanFlag(\${JSON.stringify(f.key)}, this.checked)' />
+            <span class="slider"></span>
+          </label>\`
+        : '';
+      return \`
         <div class="item">
           <div>
             <div><strong>\${esc(f.key)}</strong> <span class="badge badge-type">\${esc(f.type)}</span></div>
             <div class="item-meta">Value: \${esc(f.value.length > 80 ? f.value.slice(0, 80) + '...' : f.value)} \${f.comment ? '• ' + esc(f.comment) : ''}</div>
           </div>
-          <div class="actions">
+          <div class="actions" style="align-items:center;">
+            \${boolSwitch}
             <button class="btn btn-ghost btn-sm" onclick='openFlagModal(\${JSON.stringify(f.key)})'>Edit</button>
             \${f.key === 'ADMIN_PASSWORD_HASH' ? '' : \`<button class="btn btn-danger btn-sm" onclick='deleteFlag(\${JSON.stringify(f.key)})'>Delete</button>\`}
           </div>
-        </div>\`).join('');
+        </div>\`;
+    }
+
+    async function toggleBooleanFlag(key, checked) {
+      const f = (adminData.featureFlags || []).find(x => x.key === key);
+      if (!f) return;
+      const res = await apiFetch('/api/admin/flags/' + encodeURIComponent(key), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...f, value: String(checked) }),
+      });
+      if (!res.ok) { showToast('Failed to update flag'); await loadData(); return; }
+      showToast(\`\${key} \${checked ? 'enabled' : 'disabled'}\`);
+      await loadData();
+    }
+
+    function renderFlags() {
+      const el = document.getElementById('flagsList');
+      const visibleFlags = (adminData.featureFlags || []).filter(f => !f.key.startsWith('SEERR_'));
+      if (!visibleFlags.length) { el.innerHTML = '<div class="item">No feature flags configured.</div>'; return; }
+      el.innerHTML = visibleFlags.map(renderFlagItem).join('');
+    }
+
+    function renderSeerrSection() {
+      const panel = document.getElementById('seerrSection');
+      const seerr = adminData.seerr;
+      if (!seerr || !seerr.available) {
+        panel.style.display = 'none';
+        panel.innerHTML = '';
+        return;
+      }
+      panel.style.display = 'block';
+
+      const seerrFlags = (adminData.featureFlags || []).filter(f =>
+        seerr.enabled ? f.key.startsWith('SEERR_') : f.key === 'SEERR_NOTIFICATIONS_ENABLED'
+      );
+      const bannerHtml = seerr.enabled && !seerr.valid
+        ? \`<div class="seerr-banner"><strong>Configuration Incomplete:</strong> Missing keys: \${esc((seerr.missingKeys || []).join(', ') || 'None')} | Empty values: \${esc((seerr.emptyKeys || []).join(', ') || 'None')}</div>\`
+        : '';
+
+      const listHtml = seerrFlags.length
+        ? seerrFlags.map(renderFlagItem).join('')
+        : '<div class="item">No Seerr feature flags configured yet. Click "Seed Missing Flags" to add them.</div>';
+
+      panel.innerHTML = \`
+        <div class="seerr-head">
+          <div>
+            <strong style="font-size:15px;">Seerr Feature Flags</strong>
+            <span class="badge \${seerr.enabled ? 'badge-on' : 'badge-off'}" style="margin-left:8px;">\${seerr.enabled ? 'Enabled' : 'Disabled'}</span>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="seedSeerrFlags()">Seed Missing Flags</button>
+          </div>
+        </div>
+        \${bannerHtml}
+        <div class="list">\${listHtml}</div>\`;
+    }
+
+    async function seedSeerrFlags() {
+      const res = await apiFetch('/api/admin/seerr/seed', { method: 'POST' });
+      if (!res.ok) { const err = await res.json(); alert(err.error || 'Failed to seed flags'); return; }
+      const d = await res.json();
+      showToast(d.addedKeys?.length ? \`Seeded \${d.addedKeys.length} flag(s)!\` : 'All Seerr flags already exist');
+      await loadData();
     }
 
     function renderFlagValueInput(currentVal = '') {

@@ -68,15 +68,80 @@ function buildRawMimeMessage({ from, to, bcc, replyTo, subject, html }) {
     .replace(/=+$/, '');
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableGmailError(err) {
+  const status = err?.code || err?.response?.status;
+  if (status && Number(status) >= 400 && Number(status) < 500 && Number(status) !== 429) {
+    return false;
+  }
+  return true;
+}
+
 /**
- * Sends an HTML email via the Gmail API.
+ * Sends a raw HTML email via the Gmail API with optional retries.
  */
-async function sendEmail({ service, subject, html, featureFlags, bccList, excludeBcc = false }) {
+async function sendRawEmail({ to = [], bcc = [], replyTo = '', subject, html, retries = 0, context = {} }) {
   const sender = process.env.GMAIL_SENDER;
   if (!sender) {
     throw new Error('Missing GMAIL_SENDER in environment variables');
   }
 
+  if (to.length === 0 && bcc.length === 0) {
+    logger.warn('Mailer', 'No recipients provided; skipping email', context);
+    return;
+  }
+
+  const raw = buildRawMimeMessage({
+    from: sender,
+    to,
+    bcc,
+    replyTo,
+    subject,
+    html,
+  });
+
+  const maxAttempts = Math.max(1, 1 + Number(retries || 0));
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const auth = getAuthClient();
+      const gmail = google.gmail({ version: 'v1', auth });
+      await gmail.users.messages.send({
+        userId: 'me',
+        requestBody: { raw },
+      });
+
+      logger.info('Mailer', 'Email sent successfully', {
+        ...context,
+        subject,
+        toCount: to.length,
+        bccCount: bcc.length,
+        attempt,
+      });
+      return;
+    } catch (err) {
+      const canRetry = attempt < maxAttempts && isRetryableGmailError(err);
+      if (!canRetry) {
+        throw err;
+      }
+      const delayMs = 1000 * attempt;
+      logger.warn('Mailer', 'Transient Gmail API error; retrying', {
+        ...context,
+        attempt,
+        delayMs,
+        error: err.message,
+      });
+      await sleep(delayMs);
+    }
+  }
+}
+
+/**
+ * Sends an HTML email via the Gmail API.
+ */
+async function sendEmail({ service, subject, html, featureFlags, bccList, excludeBcc = false }) {
   const { to, bcc } = resolveRecipients({
     serviceRecipients: service.recipients,
     bccList,
@@ -102,26 +167,15 @@ async function sendEmail({ service, subject, html, featureFlags, bccList, exclud
     bccCount: bcc.length,
   });
 
-  const auth = getAuthClient();
-  const gmail = google.gmail({ version: 'v1', auth });
-  const raw = buildRawMimeMessage({
-    from: sender,
+  await sendRawEmail({
     to,
     bcc,
     replyTo: featureFlags.replyTo,
     subject,
     html,
-  });
-
-  await gmail.users.messages.send({
-    userId: 'me',
-    requestBody: { raw },
-  });
-
-  logger.info('Mailer', 'Email sent successfully', {
-    serviceId: service.id,
-    subject,
+    retries: 0,
+    context: { serviceId: service.id },
   });
 }
 
-module.exports = { sendEmail, resolveRecipients, buildRawMimeMessage };
+module.exports = { sendEmail, sendRawEmail, resolveRecipients, buildRawMimeMessage };

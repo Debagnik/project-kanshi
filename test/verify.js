@@ -1,5 +1,7 @@
 const assert = require('assert');
+const fs = require('fs');
 const http = require('http');
+const path = require('path');
 const { checkEndpoint } = require('../src/checker');
 const { validateResponse } = require('../src/validator');
 const { renderTemplate } = require('../src/template');
@@ -132,6 +134,12 @@ async function runTests() {
   const jwt = signJwt({ role: 'admin' }, 60);
   const decoded = verifyJwt(jwt);
   assert.strictEqual(decoded.role, 'admin');
+
+  // 7. Conditionally run Seerr tests if src/seerr/index.js exists
+  if (fs.existsSync(path.join(__dirname, '../src/seerr/index.js'))) {
+    const { runSeerrTests } = require('./seerr.test');
+    await runSeerrTests();
+  }
 
   console.log('All verification tests passed!');
 }
