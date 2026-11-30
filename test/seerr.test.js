@@ -207,7 +207,7 @@ async function runSeerrTests() {
     if (req.method === 'POST' && req.url === '/webhooks/seerr') {
       await handleWebhook(req, res, schedulerRef, {
         sendRawEmail: stubSendRawEmail,
-        sleep: async () => {},
+        sleep: async () => { },
       });
     }
   });
